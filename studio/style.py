@@ -39,6 +39,11 @@ QPushButton, QToolButton {{
 QPushButton:hover, QToolButton:hover {{ background: #424242; border-color: #5a5a5a; }}
 QPushButton:pressed, QToolButton:pressed {{ background: #303030; }}
 QPushButton#small {{ padding: 3px 10px; font-size: 12px; }}
+QPushButton#seg {{ padding: 6px 4px; }}
+QPushButton#seg:checked, QToolButton#tex:checked {{ background: #555; border-color: #8a8a8a; }}
+QToolButton#tex {{ padding: 4px; font-size: 11px; }}
+QSlider::groove:horizontal {{ height: 4px; background: #3a3a3a; border-radius: 2px; }}
+QSlider::handle:horizontal {{ background: #bdbdbd; width: 14px; margin: -6px 0; border-radius: 7px; }}
 QPushButton#flat {{ background: transparent; border: none; color: {SOFT}; text-align: left; padding: 4px 0; }}
 QPushButton#flat:hover {{ color: {TEXT}; }}
 QMenuBar {{ background: {BG}; color: {TEXT}; }}

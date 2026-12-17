@@ -11,6 +11,7 @@ from PyQt6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QProgressDialog,
 
 from . import APP_NAME, VERSION, i18n, paths, rules
 from .i18n import tr
+from .background import READ, BackgroundPanel, workdir
 from .preview import Preview
 from .updater import Updater, install_command, manual_command
 from .widgets import ColorRow, IssueLine, Swatch
@@ -113,6 +114,8 @@ class MainWindow(QMainWindow):
         for key, title, hint in MAIN:
             row = ColorRow(tr(title), tr(hint), self.raw[key])
             row.changed.connect(lambda c, k=key: self._set(k, c))
+            if key == "bg":
+                row.changed.connect(lambda c: self.background.set_bg(c))
             self.rows[key] = row
             lay.addWidget(row)
             lay.addSpacing(6)
@@ -138,6 +141,13 @@ class MainWindow(QMainWindow):
         auto.clicked.connect(self._status_auto)
         sl.addWidget(auto)
         self.rows["bg"].extra.addWidget(self.status_box)
+
+        lay.addWidget(separator())
+        lay.addWidget(section(tr("Pattern and picture")))
+        self.background = BackgroundPanel(self.raw["bg"])
+        self.background.changed.connect(self.changed)
+        self.background.status.connect(self._status)
+        lay.addWidget(self.background)
 
         lay.addWidget(separator())
         lay.addWidget(section(tr("Catalog")))
@@ -260,13 +270,24 @@ class MainWindow(QMainWindow):
 
     def theme(self):
         """Ce qui sera écrit dans theme.json : seulement ce qui a été réglé."""
-        return {k: v for k, v in self.raw.items() if v not in ("", None)}
+        out = {k: v for k, v in self.raw.items() if v not in ("", None)}
+        out.update(self.background.raw_part())
+        return out
+
+    def _shown(self, raw):
+        """Thème pour l'aperçu : l'image de fond est celle en préparation dans le dossier de travail."""
+        shown = rules.preview_raw(raw)
+        folder = ""
+        if "background_image" in raw:
+            shown["background_image"] = os.path.basename(self.background.file)
+            folder = workdir()
+        return shown, folder
 
     def apply(self):
         t0 = time.perf_counter()
         raw = self.theme()
-        shown = rules.preview_raw(raw)
-        errors, warns = self.preview.show_theme(shown)
+        shown, folder = self._shown(raw)
+        errors, warns = self.preview.show_theme(shown, folder)
         full, _, _ = rules.complete(shown, "_")
         found, other = rules.issues(warns, raw, full or None)
         self._issues = found
@@ -300,17 +321,32 @@ class MainWindow(QMainWindow):
     def _check_catalog(self):
         raw = self.theme()
         tid = rules.slug(raw.get("name", ""))
-        self._catalog = self.catalog.check(raw, tid)
+        files = [("background.jpg", self.background.file)] if "background_image" in raw else []
+        self._catalog = self.catalog.check(raw, tid, files)
         found = list(self._catalog or [])
         if any(rules.classify(e)[0] == "name" for e in found):
             # inspect() s'arrête à un identifiant refusé : refaire le contrôle avec un identifiant
             # valable pour connaître aussi le reste (auteur, longueur du nom…)
-            found += self.catalog.check(raw, "zebu-studio-essai") or []
+            found += self.catalog.check(raw, "zebu-studio-essai", files) or []
         kinds = {rules.classify(e)[1] for e in found}
-        name, author, general, seen = [], [], [], set()
+        name, author, general, picture, seen = [], [], [], [], set()
         for e in found:
             where, kind = rules.classify(e)
             if where == "contrast":
+                continue
+            m = READ.search(e)
+            if m:
+                if e not in seen:
+                    seen.add(e)
+                    line = IssueLine(tr("%1 is hard to read on the picture: contrast %2, needs %3", tr(rules.NAMES[m[1]]).capitalize(),
+                                        i18n.number(int(float(m[2]) * 10) / 10, 1), m[3].replace(".", "," if i18n.LANG != "en" else ".")))
+                    line.fix.connect(self._readable)
+                    picture.append(line)
+                continue
+            if "image" in e and where == "":
+                if e not in seen:
+                    seen.add(e)
+                    picture.append(IssueLine(e, False))
                 continue
             if where == "name":
                 if kind == "id" and "length" in kinds:          # nom vide ou trop court : un seul message
@@ -330,6 +366,7 @@ class MainWindow(QMainWindow):
         self._fill(self.name_issues, name)
         self._fill(self.author_issues, author)
         self._fill(self.cat_general, general)
+        self._fill(self.background.issues, picture)
         self._badge()
 
     def _badge(self):
@@ -388,6 +425,11 @@ class MainWindow(QMainWindow):
         self._pending = True
         self._tick()
         self._check_catalog()
+
+    def _readable(self):
+        full, _, _ = rules.complete(rules.preview_raw(self.theme()), "_")
+        if not full or not self.background.make_readable(self.catalog, full):
+            self._status(tr("No readable setting found: change the text color or the background color"))
 
     def _status_auto(self):
         for k in rules.STATUS:
@@ -508,5 +550,6 @@ class MainWindow(QMainWindow):
                           + "<br><br><a href='https://github.com/Luigi084/ZEBU-Theme-Studio'>github.com/Luigi084/ZEBU-Theme-Studio</a>")
 
     def closeEvent(self, e):
+        self.background.shutdown()
         self.preview.shutdown()
         super().closeEvent(e)

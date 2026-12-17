@@ -22,6 +22,23 @@ et ajuste seulement la clarté :
 
 ![Après « Tout corriger »](docs/screenshots/fr-fixed.png)
 
+### Fonds : uni, carbone, textures en relief, image
+
+Sept textures en relief, dans la couleur de fond du thème : dégradé, alu brossé, tôle antidérapante, bois, béton,
+nid d'abeille, carbone tressé. Curseurs relief, taille, luminosité, flou, et bouton **Corriger** quand le texte
+se lit mal sur le fond. On peut aussi prendre sa propre image : le Studio la redimensionne, la convertit et la
+compresse sous la limite du catalogue.
+
+Le dégradé, la tôle, le nid d'abeille et le carbone tressé sont **dessinés par ZEBU Screen lui-même** à partir de
+la version 1.11 (clé `pattern`) : nets à toutes les tailles d'écran. Le Studio y joint la même image, dessinée par
+le même code, pour les versions plus anciennes. Les autres textures sont enregistrées en image (`background.jpg`).
+
+![Nid d'abeille](docs/screenshots/fr-honeycomb.png)
+
+![Tôle antidérapante](docs/screenshots/fr-treadplate.png)
+
+![Bois](docs/screenshots/fr-wood.png)
+
 ### Installer
 
 Sur la page [Versions](https://github.com/Luigi084/ZEBU-Theme-Studio/releases/latest) :
@@ -54,7 +71,7 @@ python -m pip install -r requirements.txt
 python zebu_theme_studio.py
 ```
 
-Sous-modules : `zebu/` (ZEBU Screen, fixé sur une version) et `themes/` (le dépôt de thèmes).
+Sous-modules : `zebu/` (ZEBU Screen 1.11.0 ou plus, fixé sur une version) et `themes/` (le dépôt de thèmes).
 
 ### Publier une version (mainteneur)
 
@@ -70,7 +87,7 @@ Les captures du README se refont avec `python tools/screenshots.py fr en`.
 - [x] Installeurs Windows, `.deb`, `.rpm` et mise à jour automatique
 - [x] Six langues
 - [ ] Toutes les clés et « Auto », annuler / rétablir, enregistrer / ouvrir
-- [ ] Image et motifs de fond
+- [x] Textures et motifs de fond (natifs dans ZEBU Screen 1.11), image personnelle
 - [ ] Catalogue, publication, export, installation sur l'imprimante
 
 ---
@@ -92,6 +109,23 @@ adjusts the lightness:
 ![Checks](docs/screenshots/en-checks.png)
 
 ![After “Fix everything”](docs/screenshots/en-fixed.png)
+
+### Backgrounds: plain, carbon, textures with relief, picture
+
+Seven textures with relief, in the theme's background color: gradient, brushed aluminium, anti-slip plate, wood,
+concrete, honeycomb, carbon weave. Sliders for relief, size, brightness and blur, and a **Fix** button when text is
+hard to read on the background. You can also use your own picture: the Studio resizes, converts and compresses it
+under the catalog limit.
+
+Gradient, anti-slip plate, honeycomb and carbon weave are **drawn by ZEBU Screen itself** from version 1.11 on
+(`pattern` key): sharp on every screen size. The Studio adds the same picture, drawn by the same code, for older
+versions. The other textures are saved as a picture (`background.jpg`).
+
+![Honeycomb](docs/screenshots/en-honeycomb.png)
+
+![Anti-slip plate](docs/screenshots/en-treadplate.png)
+
+![Wood](docs/screenshots/en-wood.png)
 
 ### Install
 
