@@ -22,9 +22,9 @@ PAIR = re.compile(r"« (\w+) » sur « (\w+) » : contraste ([\d.]+), il faut au
 STATUS = ("hot", "ok", "warn", "err")
 # couleur réglable dont dépend une couleur déduite (sans réglage propre dans cette version)
 SOURCE = {"surface": "bg", "raised": "bg", "line": "bg", "muted": "text", "onAccent": "accent"}
-NAMES = {"bg": "fond", "surface": "panneaux", "raised": "boutons", "line": "traits", "text": "texte",
-         "muted": "texte secondaire", "accent": "accent", "onAccent": "texte sur accent",
-         "hot": "chauffe", "ok": "prêt", "warn": "attention", "err": "erreur"}
+NAMES = {"bg": "background", "surface": "panels", "raised": "buttons", "line": "lines", "text": "text",
+         "muted": "secondary text", "accent": "accent", "onAccent": "text on accent",
+         "hot": "heating", "ok": "ready", "warn": "warning", "err": "error"}
 
 
 def _light_status():

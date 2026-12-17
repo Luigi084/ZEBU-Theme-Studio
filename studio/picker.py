@@ -53,7 +53,7 @@ class _Overlay(QWidget):
         f.setBold(True)
         p.setFont(f)
         p.drawText(band, Qt.AlignmentFlag.AlignCenter, c.name())
-        hint = tr("Clic : prendre la couleur — Échap : annuler")
+        hint = tr("Click: pick the color — Esc: cancel")
         r = p.fontMetrics().boundingRect(hint).adjusted(-10, -6, 10, 6)
         r.moveCenter(QPoint(self.width() // 2, 30))
         p.fillRect(r, QColor(0, 0, 0, 190))

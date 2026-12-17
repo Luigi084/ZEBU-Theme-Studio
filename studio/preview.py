@@ -2,6 +2,7 @@
 import os
 import socket
 import tempfile
+import time
 
 from PyQt6.QtCore import QObject, QProcess, QProcessEnvironment, Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QScrollArea, QVBoxLayout, QWidget
@@ -15,7 +16,7 @@ from zscreen.app import PAGES, create_screen  # noqa: E402
 from zscreen.config import Config  # noqa: E402
 
 SIZES = [(800, 480), (1024, 600), (480, 320), (480, 800), (1920, 480)]
-STATES = [("standby", "Prête"), ("printing", "Impression"), ("paused", "Pause"), ("shutdown", "Arrêt d'urgence")]
+STATES = [("standby", "Ready"), ("printing", "Printing"), ("paused", "Paused"), ("shutdown", "Emergency stop")]
 
 
 def free_port():
@@ -51,25 +52,42 @@ class Simulator(QObject):
         env.insert("PYTHONUNBUFFERED", "1")
         env.insert("PYTHONIOENCODING", "utf-8")
         self.proc.setProcessEnvironment(env)
-        self.proc.readyReadStandardOutput.connect(self._out)
+        self.proc.setStandardOutputFile(QProcess.nullDevice())
+        self._err = b""                                          # fin du journal d'erreurs, lu au fil de l'eau
+        self.proc.readyReadStandardError.connect(
+            lambda: setattr(self, "_err", (self._err + bytes(self.proc.readAllStandardError()))[-2000:]))
         self.proc.finished.connect(self._ended)
         self.proc.errorOccurred.connect(lambda e: self.ok or self.failed.emit(str(e)))
-        self.proc.start()                       # l'entrée standard reste ouverte : la fausse imprimante
-                                                # s'arrête d'elle-même si le Studio disparaît
+        self.proc.start()
+        # prête quand son port répond (pas de sortie standard dans un exe sans console)
+        self._poll = QTimer(self)
+        self._poll.setInterval(100)
+        self._poll.timeout.connect(self._try)
+        self._poll.start()
+        self._t0 = time.monotonic()
 
-    def _out(self):
-        data = bytes(self.proc.readAllStandardOutput())
-        if not self.ok and b"ws://" in data:
-            self.ok = True
-            self.ready.emit()
+    def _try(self):
+        try:
+            with socket.create_connection(("127.0.0.1", self.port), timeout=0.05):
+                pass
+        except OSError:
+            if time.monotonic() - self._t0 > 30:
+                self._poll.stop()
+                self.failed.emit("timeout")
+            return
+        self._poll.stop()
+        self.ok = True
+        self.ready.emit()
 
     def _ended(self, *_):
+        self._poll.stop()
         if not self.ok:
-            err = bytes(self.proc.readAllStandardError()).decode("utf-8", "replace").strip().splitlines()
+            err = (self._err + bytes(self.proc.readAllStandardError())).decode("utf-8", "replace").strip().splitlines()
             self.failed.emit(err[-1] if err else "?")
 
     def stop(self):
         if self.proc.state() != QProcess.ProcessState.NotRunning:
+            self._poll.stop()
             self.proc.finished.disconnect()
             self.proc.kill()
             self.proc.waitForFinished(2000)
@@ -86,11 +104,11 @@ class Preview(QWidget):
         self.cfg = Config(os.path.join(tempfile.gettempdir(), "zebu-studio-apercu-inexistant.json"))
         self.cfg.set = lambda k, v: self.cfg.data.__setitem__(k, v)     # ne rien écrire sur le disque
         self.cfg.data.update(language=lang, standby_min=0, auto_update=False, hide_cursor=False,
-                             printers=[{"name": tr("Aperçu"), "host": "127.0.0.1", "port": self.sim.port}])
+                             printers=[{"name": tr("Preview"), "host": "127.0.0.1", "port": self.sim.port}])
         self.cfg.user = {}
         self.scr = create_screen(self.cfg)                  # à garder aussi longtemps que la vue
         self.sim.ready.connect(lambda: self.scr.ui.setPrinter(0))
-        self.sim.failed.connect(lambda e: self.status.emit(tr("La fausse imprimante n'a pas démarré : %1", e)))
+        self.sim.failed.connect(lambda e: self.status.emit(tr("The simulated printer did not start: %1", e)))
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -108,7 +126,7 @@ class Preview(QWidget):
         for _, label in STATES:
             self.state.addItem(tr(label))
         self.state.setCurrentIndex(1)
-        for label, box in ((tr("Page"), self.page), (tr("Taille"), self.size), (tr("État"), self.state)):
+        for label, box in ((tr("Page"), self.page), (tr("Size"), self.size), (tr("State"), self.state)):
             t = QLabel(label)
             t.setObjectName("barLabel")
             bar.addWidget(t)
@@ -182,7 +200,7 @@ class Preview(QWidget):
                     s.stop()
                     s.deleteLater()
         new.ready.connect(go)
-        new.failed.connect(lambda e: self.status.emit(tr("La fausse imprimante n'a pas démarré : %1", e)))
+        new.failed.connect(lambda e: self.status.emit(tr("The simulated printer did not start: %1", e)))
 
     def show_theme(self, raw, folder=""):
         return self.scr.ui.showTheme(raw, folder)

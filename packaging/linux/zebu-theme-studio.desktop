@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Name=ZEBU Theme Studio
+GenericName=Theme editor for ZEBU Screen
+GenericName[fr]=Éditeur de thèmes pour ZEBU Screen
+Comment=Create, try and publish themes for ZEBU Screen
+Comment[fr]=Créer, essayer et publier des thèmes pour ZEBU Screen
+Comment[de]=Themes für ZEBU Screen erstellen, testen und veröffentlichen
+Comment[es]=Crear, probar y publicar temas para ZEBU Screen
+Comment[it]=Creare, provare e pubblicare temi per ZEBU Screen
+Comment[pt]=Criar, testar e publicar temas para o ZEBU Screen
+Exec=zebu-theme-studio
+Icon=zebu-theme-studio
+Terminal=false
+Categories=Graphics;Development;
+Keywords=Klipper;3D;printer;theme;color;
+StartupWMClass=zebu-theme-studio

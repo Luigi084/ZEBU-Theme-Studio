@@ -9,13 +9,12 @@ THEMES_REPO = os.path.join(ROOT, "themes")
 
 
 def missing():
-    """Message d'erreur si un sous-module manque, sinon chaîne vide."""
+    """Message d'erreur (clé de traduction) si un sous-module manque, sinon chaîne vide."""
     if not os.path.isfile(os.path.join(ZEBU, "zscreen", "theme.py")):
-        return ("ZEBU Screen est introuvable dans le dossier « zebu ».\n"
-                "Dans le dossier du Studio :  git submodule update --init")
+        return "ZEBU Screen is missing from the “zebu” folder. In the Studio folder: git submodule update --init"
     with open(os.path.join(ZEBU, "zscreen", "app.py"), encoding="utf-8") as f:
         if "def showTheme" not in f.read():
-            return "ZEBU Screen 1.9.0 ou plus est nécessaire dans le dossier « zebu » (git -C zebu checkout v1.9.0)."
+            return "ZEBU Screen 1.9.0 or later is needed in the “zebu” folder (git -C zebu checkout v1.9.0)."
     return ""
 
 

@@ -6,17 +6,18 @@ import time
 
 from PyQt6.QtCore import QProcess, Qt, QTimer
 from PyQt6.QtGui import QAction, QActionGroup
-from PyQt6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit,
+from PyQt6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QProgressDialog, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit,
                              QPushButton, QScrollArea, QSplitter, QVBoxLayout, QWidget)
 
 from . import APP_NAME, VERSION, i18n, paths, rules
 from .i18n import tr
 from .preview import Preview
+from .updater import Updater, install_command, manual_command
 from .widgets import ColorRow, IssueLine, Swatch
 
 DEBUG = bool(os.environ.get("ZEBU_STUDIO_DEBUG"))
-MAIN = (("bg", "Fond", "Fond de l'écran"), ("text", "Texte", "Textes et chiffres"),
-        ("accent", "Accent", "Bouton principal, choix actif, progression"))
+MAIN = (("bg", "Background", "Screen background"), ("text", "Text", "Text and figures"),
+        ("accent", "Accent", "Main button, active choice, progress"))
 
 
 def starting_colors():
@@ -44,7 +45,7 @@ def separator():
 def contrast_text(issue):
     value = int(issue.value * 100) / 100                   # tronqué : 2,99 ne doit pas s'afficher 3,0
     need = i18n.number(issue.minimum, 1).replace(",0", "").replace(".0", "")
-    return tr("%1 sur %2 : contraste %3, il faut %4", tr(rules.NAMES[issue.a]).capitalize(), tr(rules.NAMES[issue.b]),
+    return tr("%1 on %2: contrast %3, needs %4", tr(rules.NAMES[issue.a]).capitalize(), tr(rules.NAMES[issue.b]),
               i18n.number(value, 2), need)
 
 
@@ -74,6 +75,17 @@ class MainWindow(QMainWindow):
         self.changed()
         self.resize(1360, 820)
 
+        self.updater = Updater(self)
+        self.updater.found.connect(self._update_found)
+        self.updater.none.connect(lambda: self._manual and QMessageBox.information(
+            self, APP_NAME, tr("%1 %2 is up to date.", APP_NAME, VERSION)))
+        self.updater.failed.connect(self._update_failed)
+        self.updater.progress.connect(self._update_progress)
+        self.updater.downloaded.connect(self._update_install)
+        self._manual = False
+        if self.settings.value("check_updates", True, bool):
+            QTimer.singleShot(3000, self._check_updates)
+
     # ------------------------------------------------------------------ construction
     def _build(self):
         left = QWidget()
@@ -82,21 +94,21 @@ class MainWindow(QMainWindow):
         lay.setContentsMargins(20, 14, 18, 20)
         lay.setSpacing(10)
 
-        lay.addWidget(section(tr("Thème")))
-        self.name = self._field(lay, tr("Nom"), tr("Nom du thème, tel qu'il apparaîtra sur l'écran"), "name")
+        lay.addWidget(section(tr("Theme")))
+        self.name = self._field(lay, tr("Name"), tr("Theme name, as shown on the screen"), "name")
         self.ident = QLabel()
         self.ident.setObjectName("ident")
         lay.addWidget(self.ident)
         self.name_issues = QVBoxLayout()
         self.name_issues.setSpacing(4)
         lay.addLayout(self.name_issues)
-        self.author = self._field(lay, tr("Auteur"), tr("Votre nom ou pseudo"), "author")
+        self.author = self._field(lay, tr("Author"), tr("Your name or nickname"), "author")
         self.author_issues = QVBoxLayout()
         lay.addLayout(self.author_issues)
 
         lay.addSpacing(6)
         lay.addWidget(separator())
-        lay.addWidget(section(tr("Couleurs")))
+        lay.addWidget(section(tr("Colors")))
         self.rows = {}
         for key, title, hint in MAIN:
             row = ColorRow(tr(title), tr(hint), self.raw[key])
@@ -108,7 +120,7 @@ class MainWindow(QMainWindow):
         sl = QHBoxLayout(self.status_box)
         sl.setContentsMargins(0, 0, 0, 0)
         sl.setSpacing(6)
-        t = QLabel(tr("Couleurs d'état"))
+        t = QLabel(tr("Status colors"))
         t.setObjectName("hint")
         sl.addWidget(t)
         self.status_swatches = {}
@@ -121,14 +133,14 @@ class MainWindow(QMainWindow):
             sl.addWidget(s)
         sl.addStretch(1)
         auto = QPushButton(tr("Auto"))
-        auto.setToolTip(tr("Remettre en automatique"))
+        auto.setToolTip(tr("Back to automatic"))
         auto.setObjectName("small")
         auto.clicked.connect(self._status_auto)
         sl.addWidget(auto)
         self.rows["bg"].extra.addWidget(self.status_box)
 
         lay.addWidget(separator())
-        lay.addWidget(section(tr("Catalogue")))
+        lay.addWidget(section(tr("Catalog")))
         bl = QHBoxLayout()
         self.badge_dot = QLabel("●")
         self.badge = QLabel()
@@ -136,7 +148,7 @@ class MainWindow(QMainWindow):
         self.badge.setWordWrap(True)
         bl.addWidget(self.badge_dot, 0, Qt.AlignmentFlag.AlignTop)
         bl.addWidget(self.badge, 1)
-        self.fix_all = QPushButton(tr("Tout corriger"))
+        self.fix_all = QPushButton(tr("Fix everything"))
         self.fix_all.setObjectName("small")
         self.fix_all.clicked.connect(self._fix_all)
         bl.addWidget(self.fix_all, 0, Qt.AlignmentFlag.AlignTop)
@@ -147,14 +159,14 @@ class MainWindow(QMainWindow):
         lay.addLayout(self.cat_general)
 
         lay.addSpacing(6)
-        self.json_toggle = QPushButton("▸  " + tr("Fichier theme.json"))
+        self.json_toggle = QPushButton("▸  " + tr("theme.json file"))
         self.json_toggle.setObjectName("flat")
         self.json_toggle.clicked.connect(self._toggle_json)
         lay.addWidget(self.json_toggle)
         self.json = QPlainTextEdit()
         self.json.setReadOnly(True)
         self.json.setFixedHeight(210)
-        self.json.setToolTip(tr("Seules les valeurs réglées sont écrites."))
+        self.json.setToolTip(tr("Only the values you set are written."))
         self.json.hide()
         lay.addWidget(self.json)
         lay.addStretch(1)
@@ -194,20 +206,28 @@ class MainWindow(QMainWindow):
         return e
 
     def _menus(self):
-        m = self.menuBar().addMenu(tr("Fichier"))
-        q = QAction(tr("Quitter"), self)
+        m = self.menuBar().addMenu(tr("File"))
+        q = QAction(tr("Quit"), self)
         q.setShortcut("Ctrl+Q")
         q.triggered.connect(self.close)
         m.addAction(q)
-        m = self.menuBar().addMenu(tr("Langue"))
+        m = self.menuBar().addMenu(tr("Language"))
         g = QActionGroup(self)
-        for code, label in (("fr", "Français"), ("en", "English")):
+        for code, label in i18n.available():
             a = QAction(label, self, checkable=True, checked=(code == i18n.LANG))
             a.triggered.connect(lambda _, c=code: self._language(c))
             g.addAction(a)
             m.addAction(a)
-        m = self.menuBar().addMenu(tr("Aide"))
-        a = QAction(tr("À propos"), self)
+        m = self.menuBar().addMenu(tr("Help"))
+        a = QAction(tr("Check for updates…"), self)
+        a.triggered.connect(lambda: self._check_updates(manual=True))
+        m.addAction(a)
+        a = QAction(tr("Check at startup"), self, checkable=True,
+                    checked=self.settings.value("check_updates", True, bool))
+        a.toggled.connect(lambda on: self.settings.setValue("check_updates", on))
+        m.addAction(a)
+        m.addSeparator()
+        a = QAction(tr("About"), self)
         a.triggered.connect(self._about)
         m.addAction(a)
 
@@ -269,7 +289,7 @@ class MainWindow(QMainWindow):
             s.setVisible(k in raw)
 
         tid = rules.slug(raw.get("name", ""))
-        self.ident.setText(tr("Identifiant : %1", tid or "—"))
+        self.ident.setText(tr("Identifier: %1", tid or "—"))
         self.json.setPlainText(rules.to_json(raw))
         self._errors, self._contrast = errors, bool(found)
         self._badge()
@@ -289,21 +309,23 @@ class MainWindow(QMainWindow):
         kinds = {rules.classify(e)[1] for e in found}
         name, author, general, seen = [], [], [], set()
         for e in found:
-            if e in seen:
-                continue
-            seen.add(e)
             where, kind = rules.classify(e)
             if where == "contrast":
                 continue
             if where == "name":
                 if kind == "id" and "length" in kinds:          # nom vide ou trop court : un seul message
                     continue
-                text = {"length": tr("2 à 24 caractères"), "id": tr("Le nom doit contenir au moins deux lettres ou chiffres."),
-                        "reserved": tr("Ce nom donne l'identifiant d'un thème fourni avec ZEBU Screen : choisissez-en un autre.")}[kind]
-                name.append(IssueLine(text, False))
+                text = {"length": tr("2 to 24 characters"), "id": tr("The name needs at least two letters or digits."),
+                        "reserved": tr("This name gives the identifier of a theme shipped with ZEBU Screen: pick another one.")}[kind]
+                if text not in seen:
+                    name.append(IssueLine(text, False))
+                seen.add(text)
             elif where == "author":
-                author.append(IssueLine(tr("2 à 30 caractères"), False))
-            else:
+                if "author" not in seen:
+                    author.append(IssueLine(tr("2 to 30 characters"), False))
+                seen.add("author")
+            elif e not in seen:
+                seen.add(e)
                 general.append(IssueLine(e, False))
         self._fill(self.name_issues, name)
         self._fill(self.author_issues, author)
@@ -313,13 +335,13 @@ class MainWindow(QMainWindow):
     def _badge(self):
         cat = getattr(self, "_catalog", [])
         if self._errors:
-            text, color = tr("Pas encore utilisable"), "err"
+            text, color = tr("Not usable yet"), "err"
         elif cat is None:
-            text, color = tr("Contrôle du catalogue indisponible (sous-module « themes » absent)"), "warn"
+            text, color = tr("Catalog check unavailable (“themes” submodule missing)"), "warn"
         elif cat or self._contrast:
-            text, color = tr("Utilisable chez soi, pas encore publiable"), "warn"
+            text, color = tr("Usable at home, not yet publishable"), "warn"
         else:
-            text, color = tr("Publiable dans le catalogue"), "ok"
+            text, color = tr("Ready for the catalog"), "ok"
         self.badge.setText(text)
         self.badge_dot.setObjectName("dot_" + color)
         self.badge_dot.style().unpolish(self.badge_dot)
@@ -341,7 +363,7 @@ class MainWindow(QMainWindow):
     def _fix(self, issue):
         c = rules.fix(self.theme(), issue)
         if not c:
-            self._status(tr("Aucune couleur lisible avec cette teinte"))
+            self._status(tr("No readable color with this hue"))
             return
         self.raw[issue.owner] = c
         if issue.owner in self.rows:
@@ -376,7 +398,7 @@ class MainWindow(QMainWindow):
     def _toggle_json(self):
         show = not self.json.isVisible()
         self.json.setVisible(show)
-        self.json_toggle.setText(("▾  " if show else "▸  ") + tr("Fichier theme.json"))
+        self.json_toggle.setText(("▾  " if show else "▸  ") + tr("theme.json file"))
 
     def _status(self, text):
         self.status.setText(text)
@@ -388,10 +410,10 @@ class MainWindow(QMainWindow):
         self.settings.setValue("language", code)
         old = i18n.LANG
         i18n.use(code)                                    # pour la question elle-même
-        box = QMessageBox(QMessageBox.Icon.Question, APP_NAME, tr("La langue changera au prochain démarrage du Studio."),
+        box = QMessageBox(QMessageBox.Icon.Question, APP_NAME, tr("The language will change the next time the Studio starts."),
                           parent=self)
-        now = box.addButton(tr("Relancer maintenant"), QMessageBox.ButtonRole.AcceptRole)
-        box.addButton(tr("Plus tard"), QMessageBox.ButtonRole.RejectRole)
+        now = box.addButton(tr("Restart now"), QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(tr("Later"), QMessageBox.ButtonRole.RejectRole)
         box.exec()
         i18n.use(old)
         if box.clickedButton() is now:
@@ -399,10 +421,90 @@ class MainWindow(QMainWindow):
             QProcess.startDetached(sys.executable, args)
             self.close()
 
+    # ------------------------------------------------------------------ mise à jour
+    def _check_updates(self, manual=False):
+        self._manual = manual
+        self.updater.check()
+
+    def _update_failed(self, err):
+        if hasattr(self, "_progress"):
+            self._progress.close()
+            del self._progress
+        if self._manual and err:
+            QMessageBox.warning(self, APP_NAME, tr("Could not check or download the update (no Internet connection?).")
+                                + "\n\n" + err)
+
+    def _update_found(self, info):
+        if not self._manual and self.settings.value("skip_version", "", str) == info["version"]:
+            return
+        box = QMessageBox(QMessageBox.Icon.Information, APP_NAME,
+                          tr("Version %1 is available (you have %2).", info["version"], VERSION), parent=self)
+        notes = info["notes"].strip()
+        if notes:
+            box.setDetailedText(notes)
+        if info["asset"]:
+            go = box.addButton(tr("Install"), QMessageBox.ButtonRole.AcceptRole)
+        else:
+            box.setInformativeText(tr("Download it from the GitHub page. From the sources: git pull, then git submodule update."))
+            go = box.addButton(tr("Open the page"), QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(tr("Later"), QMessageBox.ButtonRole.RejectRole)
+        skip = None if self._manual else box.addButton(tr("Skip this version"), QMessageBox.ButtonRole.DestructiveRole)
+        box.exec()
+        if box.clickedButton() is skip:
+            self.settings.setValue("skip_version", info["version"])
+        elif box.clickedButton() is go:
+            if not info["asset"]:
+                from PyQt6.QtGui import QDesktopServices
+                from PyQt6.QtCore import QUrl
+                QDesktopServices.openUrl(QUrl(info["page"]))
+                return
+            self._manual = True                                 # désormais, une erreur doit se voir
+            self._progress = QProgressDialog(tr("Downloading %1…", info["asset"]), tr("Cancel"), 0, 100, self)
+            self._progress.setWindowTitle(APP_NAME)
+            self._progress.setMinimumDuration(0)
+            self._progress.canceled.connect(lambda: setattr(self.updater, "cancel", True))
+            self.updater.download(info)
+
+    def _update_progress(self, done, total):
+        if hasattr(self, "_progress") and total:
+            self._progress.setValue(int(100 * done / total))
+
+    def _update_install(self, path):
+        self._progress.close()
+        del self._progress
+        cmd = install_command(path)
+        if path.endswith(".exe"):
+            # l'installeur ferme le Studio, le remplace, puis le relance
+            if QProcess.startDetached(cmd[0], cmd[1:])[0]:
+                self.close()
+                QApplication.quit()
+            return
+        if not cmd:
+            box = QMessageBox(QMessageBox.Icon.Information, APP_NAME,
+                              tr("The update is downloaded. Install it with this command, then restart the Studio:"), parent=self)
+            box.setInformativeText(manual_command(path))
+            box.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            box.exec()
+            return
+        self._install = QProcess(self)                      # pkexec demande le mot de passe dans sa fenêtre
+        self._install.finished.connect(lambda code, _: self._update_done(code == 0, path))
+        self._install.start(cmd[0], cmd[1:])
+
+    def _update_done(self, ok, path):
+        if not ok:
+            err = bytes(self._install.readAllStandardError()).decode("utf-8", "replace").strip()[-400:]
+            QMessageBox.warning(self, APP_NAME, tr("The installation did not finish. You can run it yourself:")
+                                + "\n\n" + manual_command(path) + ("\n\n" + err if err else ""))
+            return
+        if QMessageBox.question(self, APP_NAME, tr("Update installed. Restart the Studio now?")) \
+                == QMessageBox.StandardButton.Yes:
+            QProcess.startDetached(sys.executable, sys.argv[1:] if paths.FROZEN else sys.argv)
+            self.close()
+
     def _about(self):
         from zscreen import VERSION as ZV
         QMessageBox.about(self, APP_NAME, f"<b>{APP_NAME} {VERSION}</b><br><br>"
-                          + tr("ZEBU Theme Studio s'appuie sur ZEBU Screen %1. Licence GPL-3.0.", ZV)
+                          + tr("ZEBU Theme Studio is built on ZEBU Screen %1. GPL-3.0 license.", ZV)
                           + "<br><br><a href='https://github.com/Luigi084/ZEBU-Theme-Studio'>github.com/Luigi084/ZEBU-Theme-Studio</a>")
 
     def closeEvent(self, e):

@@ -1,0 +1,107 @@
+# Publier une version :
+#   1. passer VERSION à la nouvelle valeur dans studio/__init__.py, committer ;
+#   2. git tag v0.2.0  puis  git push origin v0.2.0
+# Ce workflow fabrique l'installeur Windows, les paquets .deb et .rpm, SHA256SUMS, et crée la version GitHub.
+# Le Studio installé la propose alors tout seul (Aide > Rechercher une mise à jour, ou au démarrage).
+name: Paquets et version
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:          # essai à la main : fabrique les paquets sans publier de version
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Version
+        id: v
+        shell: bash
+        run: |
+          V=$(python -c "import re;print(re.search(r'VERSION = \"(.+)\"', open('studio/__init__.py').read())[1])")
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/* && "${GITHUB_REF_NAME#v}" != "$V" ]]; then
+            echo "Le tag $GITHUB_REF_NAME ne correspond pas à VERSION = $V dans studio/__init__.py"; exit 1
+          fi
+      - name: Dépendances
+        run: python -m pip install -r requirements.txt pyinstaller
+      - name: PyInstaller
+        run: pyinstaller --noconfirm packaging/zebu-theme-studio.spec
+      - name: Essai du simulateur embarqué
+        shell: bash
+        run: |
+          "dist/zebu-theme-studio/ZEBU Theme Studio.exe" --sim --port 23456 --state printing &
+          for i in $(seq 1 60); do
+            python -c "import socket;socket.create_connection(('127.0.0.1',23456),1)" 2>/dev/null && { echo "simulateur prêt"; kill %1 || true; exit 0; }
+            sleep 0.5
+          done
+          echo "le simulateur embarqué ne répond pas"; exit 1
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) { choco install innosetup -y --no-progress }
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc "/DAppVersion=${{ steps.v.outputs.version }}" packaging\windows\installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: packaging/out/*.exe
+
+  linux:
+    runs-on: ubuntu-22.04      # glibc 2.35 : les paquets marchent aussi sur des distributions plus anciennes
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Outils
+        run: sudo apt-get update && sudo apt-get install -y rpm libxcb-cursor0 libxkbcommon-x11-0 libegl1
+      - name: Dépendances
+        run: python -m pip install -r requirements.txt pyinstaller
+      - name: PyInstaller
+        run: pyinstaller --noconfirm packaging/zebu-theme-studio.spec
+      - name: Essai du simulateur embarqué
+        run: |
+          timeout 20 dist/zebu-theme-studio/zebu-theme-studio --sim --port 23456 --state printing &
+          for i in $(seq 1 60); do
+            python -c "import socket;socket.create_connection(('127.0.0.1',23456),1)" 2>/dev/null && { echo "simulateur prêt"; exit 0; }
+            sleep 0.5
+          done
+          echo "le simulateur embarqué ne répond pas"; exit 1
+      - name: .deb et .rpm
+        run: bash packaging/linux/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            packaging/out/*.deb
+            packaging/out/*.rpm
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: SHA256SUMS
+        run: cd out && sha256sum * > SHA256SUMS && cat SHA256SUMS
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: out/*
+          generate_release_notes: true

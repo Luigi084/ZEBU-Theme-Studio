@@ -87,7 +87,7 @@ class IssueLine(QWidget):
         lay.addWidget(dot)
         lay.addWidget(lab, 1)
         if can_fix:
-            b = QPushButton(tr("Corriger"))
+            b = QPushButton(tr("Fix"))
             b.setObjectName("small")
             b.clicked.connect(self.fix)
             lay.addWidget(b, 0, Qt.AlignmentFlag.AlignTop)
@@ -122,7 +122,7 @@ class ColorRow(QWidget):
         line = QHBoxLayout()
         line.setSpacing(6)
         self.swatch = Swatch()
-        self.swatch.setToolTip(tr("Choisir la couleur"))
+        self.swatch.setToolTip(tr("Pick the color"))
         self.swatch.clicked.connect(self._open_dialog)
         self.edit = QLineEdit()
         self.edit.setObjectName("hex")
@@ -135,7 +135,7 @@ class ColorRow(QWidget):
         self.pip.setIcon(pipette_icon())
         self.pip.setIconSize(QSize(20, 20))
         self.pip.setFixedSize(52, 52)
-        self.pip.setToolTip(tr("Pipette : prendre une couleur à l'écran"))
+        self.pip.setToolTip(tr("Eyedropper: pick a color on the screen"))
         self.pip.clicked.connect(self._pipette)
         line.addWidget(self.swatch, 1)
         col = QVBoxLayout()
@@ -176,7 +176,7 @@ class ColorRow(QWidget):
         start = self.color
         d = QColorDialog(QColor(start), self)
         d.setOption(QColorDialog.ColorDialogOption.DontUseNativeDialog, True)
-        d.setWindowTitle(tr("Choisir la couleur"))
+        d.setWindowTitle(tr("Pick the color"))
         d.currentColorChanged.connect(lambda c: self.set_color(c.name(), emit=True))
         self._dialog = d
         if d.exec() != QColorDialog.DialogCode.Accepted:

@@ -2,23 +2,29 @@
 
 Deux précautions, sans toucher au sous-module :
 - la fausse imprimante n'écoute que sur 127.0.0.1 (pas d'alerte du pare-feu Windows, rien d'ouvert sur le réseau) ;
-- elle s'arrête dès que le Studio disparaît, même s'il plante : le Studio garde ouverte son entrée standard,
-  et la fin de ce flux veut dire que le Studio n'est plus là.
+- elle s'arrête dès que le Studio disparaît, même s'il plante ou s'il est tué : sous Windows en attendant la
+  fin du processus parent, ailleurs en surveillant qu'il est toujours notre parent.
+Dans un exe sans console, il n'y a ni entrée ni sortie standard : on ne compte donc pas dessus.
 """
 import os
 import runpy
 import sys
 import threading
+import time
 
 from . import paths
 
 
-def _watch_parent():
-    try:
-        while sys.stdin.buffer.read(4096):
-            pass
-    except (OSError, ValueError, AttributeError):
-        pass
+def _watch_parent(parent):
+    if os.name == "nt":
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        h = k32.OpenProcess(0x00100000, False, parent)          # SYNCHRONIZE
+        if h:
+            k32.WaitForSingleObject(h, 0xFFFFFFFF)
+        os._exit(0)
+    while os.getppid() == parent:
+        time.sleep(0.5)
     os._exit(0)
 
 
@@ -39,10 +45,12 @@ def _local_only():
 
 
 def main(args):
-    if sys.stdin is not None:
-        threading.Thread(target=_watch_parent, daemon=True).start()
+    for name in ("stdout", "stderr"):
+        if getattr(sys, name) is None:                           # exe sans console
+            setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))
+    threading.Thread(target=_watch_parent, args=(os.getppid(),), daemon=True).start()
     tools = os.path.join(paths.ZEBU, "tools")
-    sys.path.insert(0, tools)                           # « from sim_camera import … »
+    sys.path.insert(0, tools)                                    # « from sim_camera import … »
     _local_only()
     sys.argv = [os.path.join(tools, "sim_moonraker.py")] + list(args)
     try:
