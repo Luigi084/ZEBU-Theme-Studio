@@ -1,0 +1,4 @@
+PyQt6>=6.5
+websocket-client
+websockets>=13
+pillow

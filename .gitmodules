@@ -1,0 +1,6 @@
+[submodule "zebu"]
+	path = zebu
+	url = https://github.com/Luigi084/ZEBU-Screen.git
+[submodule "themes"]
+	path = themes
+	url = https://github.com/Luigi084/ZEBU-Screen-themes.git
