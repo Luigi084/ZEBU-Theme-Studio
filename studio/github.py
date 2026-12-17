@@ -22,7 +22,7 @@ from . import VERSION
 
 # OAuth App « ZEBU Theme Studio » (Settings > Developer settings > OAuth Apps, Device Flow coché).
 # Le client_id est public : il peut être dans le code. Il n'y a pas de secret.
-CLIENT_ID = os.environ.get("ZEBU_STUDIO_CLIENT_ID", "")
+CLIENT_ID = os.environ.get("ZEBU_STUDIO_CLIENT_ID", "Ov23liCSIoYdWcE4nR9r")
 SCOPE = "public_repo"
 OWNER, REPO = "Luigi084", "ZEBU-Screen-themes"
 WEB = os.environ.get("ZEBU_STUDIO_GITHUB_WEB", "https://github.com").rstrip("/")
