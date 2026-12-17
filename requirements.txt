@@ -3,3 +3,4 @@ websocket-client
 websockets>=13
 pillow
 numpy
+keyring

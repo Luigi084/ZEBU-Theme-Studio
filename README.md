@@ -39,6 +39,22 @@ le même code, pour les versions plus anciennes. Les autres textures sont enregi
 
 ![Bois](docs/screenshots/fr-wood.png)
 
+### Publier dans le catalogue
+
+Bouton **Publier…** (section Catalogue), actif quand le thème est publiable. Le Studio vérifie le catalogue (nom ou
+identifiant déjà pris, nouvelle version d'un thème déjà publié), montre exactement ce qui part, puis :
+
+1. connexion à GitHub par un code à taper sur `github.com/login/device` (pas de mot de passe dans le Studio ; droit
+   demandé : `public_repo` ; le jeton est rangé dans le coffre de Windows ou de KDE/GNOME) ;
+2. copie du dépôt de thèmes sur votre compte, branche `theme/<identifiant>`, un seul commit avec `theme.json` et l'image ;
+3. proposition (*pull request*) au dépôt [ZEBU-Screen-themes](https://github.com/Luigi084/ZEBU-Screen-themes).
+
+La section **Mes propositions** suit chacune : contrôle en cours, à corriger (avec le motif), en attente d'accord,
+acceptée. Renvoyer un thème met à jour sa proposition ouverte ; modifier un thème accepté le propose en version
+suivante. Rien n'est jamais écrit directement dans le catalogue. Déconnexion : **Fichier > Se déconnecter de GitHub**.
+
+![Publier](docs/screenshots/fr-publish.png)
+
 ### Installer
 
 Sur la page [Versions](https://github.com/Luigi084/ZEBU-Theme-Studio/releases/latest) :
@@ -88,7 +104,8 @@ Les captures du README se refont avec `python tools/screenshots.py fr en`.
 - [x] Six langues
 - [ ] Toutes les clés et « Auto », annuler / rétablir, enregistrer / ouvrir
 - [x] Textures et motifs de fond (natifs dans ZEBU Screen 1.11), image personnelle
-- [ ] Catalogue, publication, export, installation sur l'imprimante
+- [x] Publication dans le catalogue, avec suivi des propositions
+- [ ] Catalogue en ligne, export, installation sur l'imprimante
 
 ---
 
@@ -126,6 +143,22 @@ versions. The other textures are saved as a picture (`background.jpg`).
 ![Anti-slip plate](docs/screenshots/en-treadplate.png)
 
 ![Wood](docs/screenshots/en-wood.png)
+
+### Publish to the catalog
+
+**Publish…** button (Catalog section), enabled when the theme is ready. The Studio checks the catalog (name or
+identifier already taken, new version of a published theme), shows exactly what will be sent, then:
+
+1. signs in to GitHub with a code typed on `github.com/login/device` (no password in the Studio; permission asked:
+   `public_repo`; the token is kept in the Windows or KDE/GNOME keyring);
+2. copies the themes repository to your account, branch `theme/<identifier>`, one commit with `theme.json` and the picture;
+3. opens a pull request to [ZEBU-Screen-themes](https://github.com/Luigi084/ZEBU-Screen-themes).
+
+**My proposals** follows each one: check running, to be fixed (with the reason), waiting for approval, accepted.
+Sending a theme again updates its open proposal; changing an accepted theme proposes the next version. Nothing is
+ever written directly to the catalog. Sign out: **File > Sign out of GitHub**.
+
+![Publish](docs/screenshots/en-publish.png)
 
 ### Install
 

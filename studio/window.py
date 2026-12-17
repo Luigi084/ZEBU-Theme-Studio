@@ -4,8 +4,8 @@ import os
 import sys
 import time
 
-from PyQt6.QtCore import QProcess, Qt, QTimer
-from PyQt6.QtGui import QAction, QActionGroup
+from PyQt6.QtCore import QProcess, Qt, QTimer, QUrl
+from PyQt6.QtGui import QAction, QActionGroup, QDesktopServices
 from PyQt6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QProgressDialog, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit,
                              QPushButton, QScrollArea, QSplitter, QVBoxLayout, QWidget)
 
@@ -13,6 +13,7 @@ from . import APP_NAME, VERSION, i18n, paths, rules
 from .i18n import tr
 from .background import READ, BackgroundPanel, workdir
 from .preview import Preview
+from .publish import STATES as PUB_STATES, PublishDialog, Session, Task, records, refresh_status
 from .updater import Updater, install_command, manual_command
 from .widgets import ColorRow, IssueLine, Swatch
 
@@ -60,6 +61,7 @@ class MainWindow(QMainWindow):
         self._pending = False
         self._busy_since = 0.0
 
+        self.session = Session()
         self.preview = Preview(i18n.LANG)
         self.preview.status.connect(self._status)
         self._build()
@@ -75,6 +77,11 @@ class MainWindow(QMainWindow):
         self.slow.timeout.connect(self._check_catalog)
         self.changed()
         self.resize(1360, 820)
+        self.logout.setEnabled(bool(self.session.token))
+        self.session.changed.connect(lambda: self.logout.setEnabled(bool(self.session.token)))
+        self._show_proposals({})
+        if records():
+            QTimer.singleShot(4000, self._refresh_proposals)
 
         self.updater = Updater(self)
         self.updater.found.connect(self._update_found)
@@ -167,6 +174,29 @@ class MainWindow(QMainWindow):
         lay.addLayout(self.general)
         self.cat_general = QVBoxLayout()                     # autres refus du catalogue
         lay.addLayout(self.cat_general)
+        pub = QHBoxLayout()
+        self.publish_btn = QPushButton(tr("Publish…"))
+        self.publish_btn.clicked.connect(self._publish)
+        pub.addWidget(self.publish_btn)
+        pub.addStretch(1)
+        lay.addLayout(pub)
+        follow = QHBoxLayout()
+        t = QLabel(tr("My proposals"))
+        t.setObjectName("hint")
+        follow.addWidget(t)
+        follow.addStretch(1)
+        self.refresh_btn = QPushButton(tr("Refresh"))
+        self.refresh_btn.setObjectName("small")
+        self.refresh_btn.clicked.connect(self._refresh_proposals)
+        follow.addWidget(self.refresh_btn)
+        self.follow_box = QWidget()
+        fl = QVBoxLayout(self.follow_box)
+        fl.setContentsMargins(0, 4, 0, 0)
+        fl.addLayout(follow)
+        self.proposals = QVBoxLayout()
+        self.proposals.setSpacing(4)
+        fl.addLayout(self.proposals)
+        lay.addWidget(self.follow_box)
 
         lay.addSpacing(6)
         self.json_toggle = QPushButton("▸  " + tr("theme.json file"))
@@ -217,6 +247,13 @@ class MainWindow(QMainWindow):
 
     def _menus(self):
         m = self.menuBar().addMenu(tr("File"))
+        a = QAction(tr("Publish…"), self)
+        a.triggered.connect(self._publish)
+        m.addAction(a)
+        self.logout = QAction(tr("Sign out of GitHub"), self)
+        self.logout.triggered.connect(lambda: self.session.set_token(""))
+        m.addAction(self.logout)
+        m.addSeparator()
         q = QAction(tr("Quit"), self)
         q.setShortcut("Ctrl+Q")
         q.triggered.connect(self.close)
@@ -392,6 +429,10 @@ class MainWindow(QMainWindow):
         self.badge_dot.style().unpolish(self.badge_dot)
         self.badge_dot.style().polish(self.badge_dot)
         self.fix_all.setVisible(self._contrast)
+        ready = not self._errors and cat is not None and not cat and not self._contrast and \
+            (not self.background.uses_image() or self.background.full)
+        self.publish_btn.setEnabled(ready)
+        self.publish_btn.setToolTip("" if ready else tr("Fix what is listed above first."))
 
     @staticmethod
     def _fill(layout, widgets):
@@ -493,6 +534,44 @@ class MainWindow(QMainWindow):
             QProcess.startDetached(sys.executable, args)
             self.close()
 
+    # ------------------------------------------------------------------ publication
+    def _publish(self):
+        if not self.publish_btn.isEnabled():
+            return
+        raw = self.theme()
+        raw.pop("version", None)
+        tid = rules.slug(raw.get("name", ""))
+        image = self.background.file if "background_image" in raw else ""
+        d = PublishDialog(self, raw, tid, image, self.session)
+        d.exec()
+        self._show_proposals({})
+
+    def _show_proposals(self, states):
+        data = records()
+        self.follow_box.setVisible(bool(data))
+        lines = []
+        for tid, rec in sorted(data.items(), key=lambda x: x[1].get("name", x[0]).lower()):
+            st = states.get(tid) or {"state": rec.get("state", "checking"), "detail": "", "url": rec.get("url", "")}
+            label = tr(PUB_STATES.get(st["state"], "Unknown state"))
+            text = f'{rec.get("name", tid)} (v{rec.get("version", 1)}) — {label}'
+            if st.get("detail"):
+                text += " : " + st["detail"][:160]
+            sev = {"failed": "err", "closed": "err", "accepted": "ok"}.get(st["state"], "warn")
+            line = IssueLine(text, True, sev, fix_label=tr("Open"))
+            line.fix.connect(lambda u=st.get("url") or rec.get("url", ""): QDesktopServices.openUrl(QUrl(u)))
+            lines.append(line)
+        self._fill(self.proposals, lines)
+
+    def _refresh_proposals(self):
+        data = records()
+        if not data:
+            return
+        self.refresh_btn.setEnabled(False)
+        self._status_task = Task(self)
+        self._status_task.done.connect(lambda st: (self._show_proposals(st), self.refresh_btn.setEnabled(True)))
+        self._status_task.failed.connect(lambda e: (self._status(str(e)), self.refresh_btn.setEnabled(True)))
+        self._status_task.run(refresh_status, self.session.token, list(data))
+
     # ------------------------------------------------------------------ mise à jour
     def _check_updates(self, manual=False):
         self._manual = manual
@@ -526,8 +605,6 @@ class MainWindow(QMainWindow):
             self.settings.setValue("skip_version", info["version"])
         elif box.clickedButton() is go:
             if not info["asset"]:
-                from PyQt6.QtGui import QDesktopServices
-                from PyQt6.QtCore import QUrl
                 QDesktopServices.openUrl(QUrl(info["page"]))
                 return
             self._manual = True                                 # désormais, une erreur doit se voir

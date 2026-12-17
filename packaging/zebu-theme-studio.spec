@@ -50,11 +50,15 @@ code += [os.path.join(ZEBU, "tools", f) for f in ("sim_moonraker.py", "sim_camer
 code += [os.path.join(ROOT, "themes", "tools", "themes.py")]
 hidden = imports(*code)                     # PyQt5 écarté : ZEBU Screen essaie PyQt6 puis PyQt5
 hidden += ["PyQt6.QtQml", "PyQt6.QtQuick", "PyQt6.QtNetwork"]
+# coffre du système pour le jeton GitHub : keyring trouve ses moteurs par ses métadonnées
+from PyInstaller.utils.hooks import collect_submodules, copy_metadata  # noqa: E402
+hidden += collect_submodules("keyring.backends")
 
 datas = tree(ZEBU, "zebu")
 datas += [(os.path.join(ROOT, "themes", "tools", "themes.py"), "themes/tools")]
 datas += tree(os.path.join(ROOT, "studio", "lang"), "studio/lang")
 datas += [(os.path.join(ROOT, "studio", "icon.png"), "studio")]
+datas += copy_metadata("keyring")
 
 a = Analysis([os.path.join(ROOT, "zebu_theme_studio.py")], pathex=[ROOT], hiddenimports=hidden, datas=datas,
              excludes=["PyQt5", "tkinter", "cryptography", "PyQt6.QtWebEngineCore", "PyQt6.QtWebEngineWidgets", "PyQt6.Qt3DCore",

@@ -222,7 +222,8 @@ def classify(error):
 # ---------------------------------------------------------------- fichier
 
 ORDER = ("name", "author", "version", "bg", "surface", "raised", "line", "text", "muted", "accent", "onAccent",
-         "hot", "ok", "warn", "err", "radius", "relief", "background", "background_image")
+         "hot", "ok", "warn", "err", "radius", "relief", "background", "pattern", "pattern_relief", "pattern_scale",
+         "background_image")
 
 
 def to_json(raw):
