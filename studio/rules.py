@@ -123,6 +123,43 @@ def fix(raw, issue):
     return loose
 
 
+TEXTS = ("text", "muted")         # contrôles qui portent sur le texte
+
+
+def _text_ok(warns):
+    return not any(a in TEXTS for a, _ in _pairs(warns))
+
+
+def fix_bg(raw):
+    """Fond le plus proche (même teinte, autre clarté) sur lequel le texte et le texte secondaire se lisent,
+    sans toucher à la couleur du texte. None si le texte se lit déjà, ou si aucun fond ne convient."""
+    base = preview_raw(raw)
+    t, errors, warns = complete(base, "_")
+    if errors or _text_ok(warns):
+        return None
+    h, l, s = _hls(raw["bg"])
+    steps = 400
+    for i in range(1, steps + 1):
+        for sign in (-1, 1):
+            x = l + sign * i / steps
+            if 0 <= x <= 1:
+                c = _hex(h, x, s)
+                _, e, w = complete(dict(base, bg=c), "_")
+                if not e and _text_ok(w):
+                    return c
+    return None
+
+
+def dead_zone(raw):
+    """Vrai si aucun texte, ni blanc ni noir, ne peut se lire sur ce fond (gris moyens)."""
+    base = preview_raw(raw)
+    for text in ("#ffffff", "#000000"):
+        _, e, w = complete(dict(base, text=text), "_")
+        if not e and ("text", "bg") not in _pairs(w):
+            return False
+    return True
+
+
 # ---------------------------------------------------------------- identifiant
 
 def slug(name):

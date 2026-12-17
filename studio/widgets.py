@@ -70,14 +70,18 @@ class Swatch(QPushButton):
 
 
 class IssueLine(QWidget):
-    """« texte sur fond : contraste 3,5, il faut 7 » + bouton Corriger."""
+    """« texte sur fond : contraste 3,5, il faut 7 » + bouton Corriger (+ un second, facultatif)."""
     fix = pyqtSignal()
+    alt = pyqtSignal()
 
-    def __init__(self, text, can_fix=True, severity="warn"):
+    def __init__(self, text, can_fix=True, severity="warn", alt_label="", fix_label=""):
         super().__init__()
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(3)
+        lay = QHBoxLayout()
         lay.setSpacing(8)
+        outer.addLayout(lay)
         dot = QLabel("●")
         dot.setObjectName("dot_" + severity)
         dot.setAlignment(Qt.AlignmentFlag.AlignTop)
@@ -86,11 +90,26 @@ class IssueLine(QWidget):
         lab.setObjectName("issue")
         lay.addWidget(dot)
         lay.addWidget(lab, 1)
+        buttons = []
         if can_fix:
-            b = QPushButton(tr("Fix"))
+            b = QPushButton(fix_label or tr("Fix"))
             b.setObjectName("small")
             b.clicked.connect(self.fix)
-            lay.addWidget(b, 0, Qt.AlignmentFlag.AlignTop)
+            buttons.append(b)
+        if alt_label:
+            b = QPushButton(alt_label)
+            b.setObjectName("small")
+            b.clicked.connect(self.alt)
+            buttons.append(b)
+        if len(buttons) == 1 and not alt_label and not fix_label:
+            lay.addWidget(buttons[0], 0, Qt.AlignmentFlag.AlignTop)      # « Corriger » seul : sur la même ligne
+        elif buttons:
+            row = QHBoxLayout()                                           # boutons plus longs : en dessous
+            row.setContentsMargins(18, 0, 0, 2)
+            row.addStretch(1)
+            for b in buttons:
+                row.addWidget(b)
+            outer.addLayout(row)
 
 
 class ColorRow(QWidget):

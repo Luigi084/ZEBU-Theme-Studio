@@ -293,10 +293,18 @@ class MainWindow(QMainWindow):
         self._issues = found
 
         by_row = {k: [] for k in self.rows}
+        if not errors and rules.dead_zone(raw):
+            # gris moyen : ni texte clair ni texte foncé n'y sera assez lisible
+            line = IssueLine(tr("No text color can be read well on this background: make it darker or lighter."),
+                             True, "err", fix_label=tr("Fix the background"))
+            line.fix.connect(self._fix_bg)
+            by_row["bg"].append(line)
         for i in found:
             row = "bg" if i.owner in rules.STATUS else i.owner
-            line = IssueLine(contrast_text(i))
+            alt = tr("Fix the background") if i.a in rules.TEXTS else ""
+            line = IssueLine(contrast_text(i), alt_label=alt, fix_label=tr("Fix the text") if alt else "")
             line.fix.connect(lambda i=i: self._fix(i))
+            line.alt.connect(self._fix_bg)
             by_row.setdefault(row, []).append(line)
         for k, row in self.rows.items():
             row.set_issues(by_row.get(k, []))
@@ -400,7 +408,10 @@ class MainWindow(QMainWindow):
     def _fix(self, issue):
         c = rules.fix(self.theme(), issue)
         if not c:
-            self._status(tr("No readable color with this hue"))
+            if issue.a in rules.TEXTS:
+                self._status(tr("The text cannot become readable enough on this background: use “Fix the background”."))
+            else:
+                self._status(tr("No readable color with this hue"))
             return
         self.raw[issue.owner] = c
         if issue.owner in self.rows:
@@ -409,19 +420,38 @@ class MainWindow(QMainWindow):
         self._tick()
         self._check_catalog()
 
+    def _fix_bg(self):
+        c = rules.fix_bg(self.theme())
+        if not c:
+            self._status(tr("No readable color with this hue"))
+            return
+        self.raw["bg"] = c
+        self.rows["bg"].set_color(c)
+        self.background.set_bg(c)
+        self._pending = True
+        self._tick()
+        self._check_catalog()
+
     def _fix_all(self):
-        for _ in range(12):
+        for _ in range(16):
             raw = self.theme()
             full, _, warns = rules.complete(rules.preview_raw(raw), "_")
             found, _ = rules.issues(warns, raw, full or None)
             if not found:
                 break
             c = rules.fix(raw, found[0])
-            if not c:
-                break
-            self.raw[found[0].owner] = c
+            if c:
+                self.raw[found[0].owner] = c
+                continue
+            if found[0].a in rules.TEXTS:                  # le texte ne suffit pas : déplacer le fond
+                c = rules.fix_bg(raw)
+                if c:
+                    self.raw["bg"] = c
+                    continue
+            break
         for k, row in self.rows.items():
             row.set_color(self.raw[k])
+        self.background.set_bg(self.raw["bg"])
         self._pending = True
         self._tick()
         self._check_catalog()
